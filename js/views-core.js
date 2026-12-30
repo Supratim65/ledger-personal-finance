@@ -127,7 +127,8 @@
       </section>`;
 
     // 3. Layered Accounts / Cards Deck
-    const accBalances = state.accounts.map(a => ({ ...a, bal: C.accountBalance(state, a.id) }));
+    const balMap = C.computeAccountBalances(state);
+    const accBalances = state.accounts.map(a => ({ ...a, bal: balMap.get(a.id) ?? 0 }));
     const backAcc = accBalances[1] || accBalances[0];
     const frontAcc = accBalances[0];
     const cardsCard = `

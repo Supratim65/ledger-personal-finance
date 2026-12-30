@@ -264,19 +264,24 @@
 
     const view = document.getElementById("view");
     let html = "";
-    if (ui.page === "dashboard") html = VC.renderDashboard(state, ui);
-    else if (ui.page === "transactions") html = VC.renderTransactions(state, ui);
-    else if (ui.page === "calendar") html = VC.renderCalendar(state, ui);
-    else if (ui.page === "planner") html = VP.renderPlanner(state, ui);
-    else if (ui.page === "qty") html = VP.renderQtyPlanner(state, ui);
-    else if (ui.page === "budgets") html = VP.renderBudgets(state);
-    else if (ui.page === "accounts") html = VC.renderAccounts(state);
-    else if (ui.page === "goals") html = VI.renderGoals(state);
-    else if (ui.page === "networth") html = VC.renderNetWorth(state);
-    else if (ui.page === "analytics") html = VI.renderAnalytics(state, ui);
-    else if (ui.page === "settings") {
-      storageInfo = await DB.getStorageInfo();
-      html = VI.renderSettings(state, storageInfo);
+    try {
+      if (ui.page === "dashboard") html = VC.renderDashboard(state, ui);
+      else if (ui.page === "transactions") html = VC.renderTransactions(state, ui);
+      else if (ui.page === "calendar") html = VC.renderCalendar(state, ui);
+      else if (ui.page === "planner") html = VP.renderPlanner(state, ui);
+      else if (ui.page === "qty") html = VP.renderQtyPlanner(state, ui);
+      else if (ui.page === "budgets") html = VP.renderBudgets(state);
+      else if (ui.page === "accounts") html = VC.renderAccounts(state);
+      else if (ui.page === "goals") html = VI.renderGoals(state);
+      else if (ui.page === "networth") html = VC.renderNetWorth(state);
+      else if (ui.page === "analytics") html = VI.renderAnalytics(state, ui);
+      else if (ui.page === "settings") {
+        storageInfo = await DB.getStorageInfo();
+        html = VI.renderSettings(state, storageInfo);
+      }
+    } catch (err) {
+      console.error("Render error on page:", ui.page, err);
+      html = `<div class="card"><div class="callout warn"><b>Could not render this page:</b> ${U.esc(err?.message || String(err))}</div></div>`;
     }
 
     view.innerHTML = `<div class="page active">${html}</div>`;
@@ -1462,9 +1467,11 @@
         if (!window.LedgerSync) return;
         if (!confirm("Sign out of cloud sync? Your local IndexedDB data will stay safely on this device.")) return;
         await window.LedgerSync.signOut();
+        try { sessionStorage.removeItem("ledgerGuestOffline"); } catch {}
         closeModal();
-        toast("Signed out of cloud sync");
-        return render();
+        toast("Signed out");
+        showAuthGate();
+        return;
       }
       case "export-report-csv": return exportReportCsv();
       case "backup-json": return exportBackupJson();
@@ -1634,6 +1641,105 @@
     renderAuthForm();
   }
 
+  // ---------- Full-Screen Auth Gate ----------
+  let authGateMode = "signin";
+  let authGateWired = false;
+
+  function showAuthGate() {
+    const gate = document.getElementById("authGate");
+    if (!gate) return;
+    wireAuthGate();
+    document.documentElement.classList.add("auth-locked");
+    gate.hidden = false;
+    const emailInput = document.getElementById("gateEmail");
+    if (emailInput) setTimeout(() => { try { emailInput.focus(); } catch {} }, 40);
+  }
+
+  function hideAuthGate() {
+    const gate = document.getElementById("authGate");
+    document.documentElement.classList.remove("auth-locked");
+    if (gate) gate.hidden = true;
+  }
+
+  function setAuthGateMode(nextMode) {
+    authGateMode = nextMode === "signup" ? "signup" : "signin";
+    const isUp = authGateMode === "signup";
+    const tabIn = document.getElementById("gateTabSignIn");
+    const tabUp = document.getElementById("gateTabSignUp");
+    const pass = document.getElementById("gatePass");
+    const submit = document.getElementById("gateSubmit");
+    const errEl = document.getElementById("gateError");
+    const okEl = document.getElementById("gateSuccess");
+    if (tabIn) { tabIn.classList.toggle("active", !isUp); tabIn.setAttribute("aria-selected", String(!isUp)); }
+    if (tabUp) { tabUp.classList.toggle("active", isUp); tabUp.setAttribute("aria-selected", String(isUp)); }
+    if (pass) pass.setAttribute("autocomplete", isUp ? "new-password" : "current-password");
+    if (submit) submit.textContent = isUp ? "Create account" : "Sign in to Ledger";
+    if (errEl) errEl.hidden = true;
+    if (okEl) okEl.hidden = true;
+  }
+
+  function wireAuthGate() {
+    if (authGateWired) return;
+    authGateWired = true;
+    const tabIn = document.getElementById("gateTabSignIn");
+    const tabUp = document.getElementById("gateTabSignUp");
+    const form = document.getElementById("gateAuthForm");
+    const skip = document.getElementById("gateSkipOffline");
+    if (tabIn) tabIn.onclick = () => setAuthGateMode("signin");
+    if (tabUp) tabUp.onclick = () => setAuthGateMode("signup");
+    if (skip) skip.onclick = async () => {
+      try { sessionStorage.setItem("ledgerGuestOffline", "1"); } catch {}
+      hideAuthGate();
+      await render();
+    };
+    if (form) form.onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("gateError");
+      const okEl = document.getElementById("gateSuccess");
+      const submit = document.getElementById("gateSubmit");
+      errEl.hidden = true;
+      okEl.hidden = true;
+      const fd = new FormData(form);
+      const email = String(fd.get("email") || "").trim();
+      const password = String(fd.get("password") || "");
+      const isUp = authGateMode === "signup";
+      submit.disabled = true;
+      submit.textContent = isUp ? "Creating account…" : "Signing in…";
+      try {
+        if (!window.LedgerSync) throw new Error("Cloud sync is unavailable. You can continue offline below.");
+        if (isUp) {
+          const res = await window.LedgerSync.signUp(email, password);
+          if (res.needsConfirm) {
+            setAuthGateMode("signin");
+            okEl.textContent = "Account created! Check your email to confirm your address, then sign in.";
+            okEl.hidden = false;
+            return;
+          }
+          try { sessionStorage.removeItem("ledgerGuestOffline"); } catch {}
+          state = await DB.loadAllState();
+          applyTheme(state.settings.theme || "dark");
+          hideAuthGate();
+          await render();
+          toast("Account created & synced with Supabase!", "ok");
+        } else {
+          await window.LedgerSync.signIn(email, password);
+          try { sessionStorage.removeItem("ledgerGuestOffline"); } catch {}
+          state = await DB.loadAllState();
+          applyTheme(state.settings.theme || "dark");
+          hideAuthGate();
+          await render();
+          toast("Signed in & synced with Supabase!", "ok");
+        }
+      } catch (err) {
+        errEl.textContent = err?.message || "Authentication failed.";
+        errEl.hidden = false;
+      } finally {
+        submit.disabled = false;
+        submit.textContent = authGateMode === "signup" ? "Create account" : "Sign in to Ledger";
+      }
+    };
+  }
+
   // ---------- Bootstrap ----------
   async function init() {
     try {
@@ -1649,22 +1755,36 @@
 
     setupTooltips();
     updateOnlineBadge();
-    await render();
 
+    let syncStatus = null;
     if (window.LedgerSync) {
-      window.LedgerSync.init({
+      syncStatus = await window.LedgerSync.init({
         getState: () => state,
         onStatus: async (st, info) => {
           updateProfilePill(st);
+          if (info && info.reason === "SIGNED_IN") {
+            hideAuthGate();
+          }
           if (info && info.dataChanged) {
             state = await DB.loadAllState();
             applyTheme(state.settings.theme || "dark");
             render();
-          } else if (ui.page === "settings") {
+          } else if (ui.page === "settings" && !document.documentElement.classList.contains("auth-locked")) {
             render();
           }
         }
       });
+    }
+
+    const guestOffline = (() => {
+      try { return sessionStorage.getItem("ledgerGuestOffline") === "1"; } catch { return false; }
+    })();
+
+    if (syncStatus && !syncStatus.signedIn && !guestOffline) {
+      showAuthGate();
+    } else {
+      hideAuthGate();
+      await render();
     }
 
     // Register Service Worker for offline PWA support (only on web http/https, not inside Capacitor APK)
