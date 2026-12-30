@@ -161,6 +161,7 @@
     if (box) box.setAttribute("data-tooltip", online
       ? "Offline-ready · Saved in IndexedDB"
       : "Offline mode · Still saving locally");
+    if (window.LedgerSync) updateProfilePill(window.LedgerSync.getStatus());
   }
 
   function setupTooltips() {
@@ -1467,7 +1468,7 @@
         if (!window.LedgerSync) return;
         if (!confirm("Sign out of cloud sync? Your local IndexedDB data will stay safely on this device.")) return;
         await window.LedgerSync.signOut();
-        try { sessionStorage.removeItem("ledgerGuestOffline"); } catch {}
+        try { localStorage.removeItem("ledgerGuestOffline"); } catch {}
         closeModal();
         toast("Signed out");
         showAuthGate();
@@ -1534,14 +1535,15 @@
       const handle = (st.userEmail || "user").split("@")[0];
       avatar.textContent = handle.charAt(0).toUpperCase() || "U";
       nameEl.textContent = handle.length > 14 ? handle.slice(0, 14) + "…" : handle;
-      const tag = st.syncing ? "Syncing" : (st.lastError ? "Error" : (st.online ? "Synced" : "Offline"));
+      const tag = st.syncing ? "Syncing" : (!st.online ? "Offline" : (st.lastError ? "Error" : "Synced"));
       subEl.innerHTML = `${U.esc(st.pendingCount > 0 ? st.pendingCount + " queued" : "Supabase")} <em class="pro-tag">${U.esc(tag)}</em>`;
-      pill.setAttribute("data-tooltip", `${st.userEmail} · ${tag}`);
+      pill.setAttribute("data-tooltip", `${st.userEmail} · ${tag}${st.pendingCount > 0 ? ` (${st.pendingCount} queued)` : ""}`);
     } else {
+      const online = navigator.onLine !== false;
       avatar.textContent = "L";
       nameEl.textContent = "Ledger";
-      subEl.innerHTML = `@local <em class="pro-tag">Offline</em>`;
-      pill.setAttribute("data-tooltip", "Sign in to sync with Supabase");
+      subEl.innerHTML = `@local <em class="pro-tag">${online ? "Local" : "Offline"}</em>`;
+      pill.setAttribute("data-tooltip", online ? "Local mode · Sign in to sync" : "Offline mode · Local IndexedDB");
     }
   }
 
@@ -1616,6 +1618,7 @@
               toast("Account created! Check your email to confirm, then sign in.", "ok");
               return;
             }
+            try { localStorage.removeItem("ledgerGuestOffline"); } catch {}
             state = await DB.loadAllState();
             applyTheme(state.settings.theme || "dark");
             closeModal();
@@ -1623,6 +1626,7 @@
             render();
           } else {
             await window.LedgerSync.signIn(email, password);
+            try { localStorage.removeItem("ledgerGuestOffline"); } catch {}
             state = await DB.loadAllState();
             applyTheme(state.settings.theme || "dark");
             closeModal();
@@ -1688,7 +1692,7 @@
     if (tabIn) tabIn.onclick = () => setAuthGateMode("signin");
     if (tabUp) tabUp.onclick = () => setAuthGateMode("signup");
     if (skip) skip.onclick = async () => {
-      try { sessionStorage.setItem("ledgerGuestOffline", "1"); } catch {}
+      try { localStorage.setItem("ledgerGuestOffline", "1"); } catch {}
       hideAuthGate();
       await render();
     };
@@ -1715,7 +1719,7 @@
             okEl.hidden = false;
             return;
           }
-          try { sessionStorage.removeItem("ledgerGuestOffline"); } catch {}
+          try { localStorage.removeItem("ledgerGuestOffline"); } catch {}
           state = await DB.loadAllState();
           applyTheme(state.settings.theme || "dark");
           hideAuthGate();
@@ -1723,7 +1727,7 @@
           toast("Account created & synced with Supabase!", "ok");
         } else {
           await window.LedgerSync.signIn(email, password);
-          try { sessionStorage.removeItem("ledgerGuestOffline"); } catch {}
+          try { localStorage.removeItem("ledgerGuestOffline"); } catch {}
           state = await DB.loadAllState();
           applyTheme(state.settings.theme || "dark");
           hideAuthGate();
@@ -1777,7 +1781,7 @@
     }
 
     const guestOffline = (() => {
-      try { return sessionStorage.getItem("ledgerGuestOffline") === "1"; } catch { return false; }
+      try { return localStorage.getItem("ledgerGuestOffline") === "1"; } catch { return false; }
     })();
 
     if (syncStatus && !syncStatus.signedIn && !guestOffline) {

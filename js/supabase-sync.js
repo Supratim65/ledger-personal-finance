@@ -372,11 +372,15 @@
 
   async function signUp(email, password) {
     initClient();
-    if (!client) throw new Error("Supabase SDK not loaded yet (check internet connection).");
+    if (!client) throw new Error("Cloud sync is unavailable right now. You can continue offline.");
+    const isNativeCap = !!(root.Capacitor && typeof root.Capacitor.isNativePlatform === "function" && root.Capacitor.isNativePlatform());
+    const emailRedirectTo = isNativeCap
+      ? "https://ledger-personal-finance-three.vercel.app/"
+      : (location.origin + location.pathname);
     const { data, error } = await client.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: location.origin + location.pathname }
+      options: { emailRedirectTo }
     });
     if (error) throw error;
     if (data.session) {
@@ -394,7 +398,7 @@
 
   async function signIn(email, password) {
     initClient();
-    if (!client) throw new Error("Supabase SDK not loaded yet (check internet connection).");
+    if (!client) throw new Error("Cloud sync is unavailable right now. You can continue offline.");
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
     session = data.session;
@@ -436,9 +440,11 @@
       user = session?.user || null;
       if (user) {
         if (getLastUserId() !== user.id) {
-          setLastUserId(user.id);
-          await handleFirstLoginMerge(callbacks?.getState);
-        } else {
+          if (navigator.onLine !== false) {
+            setLastUserId(user.id);
+            await handleFirstLoginMerge(callbacks?.getState);
+          }
+        } else if (navigator.onLine !== false) {
           syncNow({ reason: "startup" });
         }
       }

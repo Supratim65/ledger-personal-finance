@@ -1,0 +1,12 @@
+{
+  "appId": "com.supratim.ledger",
+  "appName": "Ledger",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#080b0a"
+  }
+}

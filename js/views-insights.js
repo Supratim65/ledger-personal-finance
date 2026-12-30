@@ -266,14 +266,16 @@
 
     const syncSt = root.LedgerSync ? root.LedgerSync.getStatus() : null;
     const syncBadge = !syncSt || !syncSt.signedIn
-      ? '<span class="badge warn">Local only</span>'
+      ? (navigator.onLine !== false
+        ? '<span class="badge warn">Local only</span>'
+        : '<span class="badge warn">Offline · Local only</span>')
       : (syncSt.syncing
         ? '<span class="badge blue">Syncing…</span>'
-        : (syncSt.lastError
-          ? '<span class="badge red">Sync error</span>'
-          : (syncSt.online
-            ? '<span class="badge ok">Cloud synced</span>'
-            : '<span class="badge warn">Offline · queued</span>')));
+        : (!syncSt.online
+          ? `<span class="badge warn">Offline${syncSt.pendingCount > 0 ? ` · ${syncSt.pendingCount} queued` : ""}</span>`
+          : (syncSt.lastError
+            ? '<span class="badge red">Sync error</span>'
+            : '<span class="badge ok">Online · Synced</span>')));
     const lastSyncText = syncSt?.lastSyncAt
       ? new Date(syncSt.lastSyncAt).toLocaleString()
       : "Never";

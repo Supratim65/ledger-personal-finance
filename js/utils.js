@@ -254,7 +254,11 @@
           url: res.uri,
           dialogTitle: "Save or share " + filename
         }))
-        .catch(() => fallbackAnchorDownload(blob, filename));
+        .catch((err) => {
+          const msg = String(err?.message || err || "");
+          if (/cancel/i.test(msg)) return;
+          fallbackAnchorDownload(blob, filename);
+        });
       return;
     }
     fallbackAnchorDownload(blob, filename);
