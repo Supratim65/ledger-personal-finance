@@ -10,7 +10,7 @@
   const VI = window.LedgerViewsInsights;
 
   const PAGES = [
-    { id: "dashboard",    label: "Dashboard",         group: "Overview", icon: "dashboard", title: "Financial overview" },
+    { id: "dashboard",    label: "Overview",          group: "Overview", icon: "dashboard", title: "Overview" },
     { id: "transactions", label: "Transactions",      group: "Overview", icon: "tx",        title: "Transactions" },
     { id: "calendar",     label: "Calendar",          group: "Overview", icon: "calendar",  title: "Calendar & daily explorer" },
     { id: "planner",      label: "Expense Planner",   group: "Planning", icon: "planner",   title: "Expense Planner" },
@@ -90,7 +90,7 @@
     const eff = resolveTheme(pref);
     document.documentElement.setAttribute("data-theme", eff);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", eff === "dark" ? "#151b28" : "#635bff");
+    if (meta) meta.setAttribute("content", eff === "dark" ? "#0b0f0d" : "#eef4f0");
     try { localStorage.setItem("ledgerTheme", pref); } catch {}
     const btn = document.getElementById("themeToggle");
     if (btn) btn.innerHTML = U.icon(eff === "dark" ? "sun" : "moon", 17);
@@ -112,8 +112,8 @@
     navEl.innerHTML = groups.map(g => `
       <div class="nav-group">${U.esc(g)}</div>
       ${PAGES.filter(p => p.group === g).map(p => `
-        <button class="nav-item ${ui.page === p.id ? "active" : ""}" data-goto="${p.id}">
-          ${U.icon(p.icon, 17)}<span>${U.esc(p.label)}</span>
+        <button class="nav-item ${ui.page === p.id ? "active" : ""}" data-goto="${p.id}" title="${U.esc(p.label)}">
+          ${U.icon(p.icon, 19)}<span class="nav-label">${U.esc(p.label)}</span>
           <span class="nav-badge" id="nav-badge-${p.id}" style="display:none"></span>
         </button>`).join("")}
     `).join("");
@@ -1164,7 +1164,7 @@
       }
 
       // Transactions
-      case "add-tx": return openTxModal(null, { date: actBtn.dataset.date || U.localDateStr() });
+      case "add-tx": return openTxModal(null, { date: actBtn.dataset.date || U.localDateStr(), type: actBtn.dataset.type || "Expense" });
       case "edit-tx": return openTxModal(state.transactions.find(t => t.id === id));
       case "del-tx": {
         if (!confirm("Delete this transaction? Account balances will recalculate automatically.")) return;
@@ -1383,6 +1383,17 @@
     if (e.key === "Escape") closeModal();
   });
 
+  const globalSearch = document.getElementById("globalSearchInput");
+  if (globalSearch) {
+    globalSearch.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        ui.txFilter.search = globalSearch.value.trim();
+        ui.txFilter.periodMode = "all";
+        navigate("transactions");
+      }
+    });
+  }
+
   window.addEventListener("online", updateOnlineBadge);
   window.addEventListener("offline", updateOnlineBadge);
   window.addEventListener("hashchange", () => {
@@ -1404,7 +1415,7 @@
       return;
     }
 
-    applyTheme(state.settings.theme || "system");
+    applyTheme(state.settings.theme || "dark");
     const hash = location.hash.replace(/^#/, "");
     if (hash && PAGES.some(p => p.id === hash)) ui.page = hash;
 

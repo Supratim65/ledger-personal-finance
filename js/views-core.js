@@ -69,7 +69,7 @@
       </div>`;
   }
 
-  // ---------- DASHBOARD ----------
+  // ---------- DASHBOARD (Obsidian-Emerald Bento Layout) ----------
   function renderDashboard(state, ui) {
     const cur = state.settings.currency || "INR";
     const m = ui.dashMonth || localMonthStr();
@@ -84,54 +84,190 @@
     const bud = C.evaluateBudgets(state, `${m}-${String(Math.min(new Date().getDate(), daysInMonth(m))).padStart(2, "0")}`);
     const planSum = C.plannerSummary(state, m);
 
-    const deltaHtml = (now, prev, invert = false) => {
-      if (prev <= 0) return `<span class="muted">No prior month data</span>`;
-      const pct = ((now - prev) / prev) * 100;
-      const good = invert ? pct <= 0 : pct >= 0;
-      return `<span class="${good ? "pos" : "neg"} fw-600">${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(0)}%</span> <span>vs ${esc(fmtMonth(prevM, { month: "short" }))}</span>`;
+    const pctChange = (now, prev) => {
+      if (prev <= 0) return now > 0 ? { txt: "New", down: false } : { txt: "0%", down: false };
+      const p = ((now - prev) / prev) * 100;
+      return { txt: `${p >= 0 ? "↑ +" : "↓ "}${p.toFixed(1)}%`, down: p < 0 };
     };
+    const incDelta = pctChange(curSum.income, prevSum.income);
 
-    const budgetCardSub = bud.overallBudget > 0
-      ? `<span class="badge ${bud.overallStatus}">${bud.overallPct.toFixed(0)}% used</span> <span>of ${esc(fmtMoney(bud.overallBudget, cur))}</span>`
-      : `<button class="btn-text btn-sm" style="padding:0" data-goto="budgets">Set a budget →</button>`;
+    // 1. White Hero Balance Card
+    const heroCard = `
+      <section class="hero-balance-card">
+        <div class="hero-bal-top">
+          <div>
+            <div class="hero-bal-label">Total Balance</div>
+            <div class="hero-bal-amount">${esc(fmtMoney(totalBal, cur))}<span class="hero-bal-cur">${esc(cur)}</span></div>
+            <div class="hero-bal-sub">${state.accounts.length} account${state.accounts.length === 1 ? "" : "s"}${bud.overallBudget > 0 ? ` · ${esc(fmtMoney(bud.overallRemaining, cur))} budget left` : ""}</div>
+          </div>
+          <button class="hero-plus-btn" data-act="add-tx" title="Quick add transaction" aria-label="Add transaction">${icon("plus", 18)}</button>
+        </div>
+        <div class="hero-actions">
+          <button class="pill-btn-outline" data-act="add-tx" data-type="Income">Deposit</button>
+          <button class="pill-btn-emerald" data-act="add-tx" data-type="Expense">Add Expense</button>
+        </div>
+      </section>`;
 
-    const kpis = `
-      <div class="grid stats-grid-6 mb-16">
-        ${statCard("Total balance", fmtMoney(totalBal, cur), `${state.accounts.length} account${state.accounts.length === 1 ? "" : "s"}`, "wallet", "")}
-        ${statCard("Income this month", fmtMoney(curSum.income, cur), deltaHtml(curSum.income, prevSum.income), "up", "green")}
-        ${statCard("Expenses this month", fmtMoney(curSum.expense, cur), deltaHtml(curSum.expense, prevSum.expense, true), "down", "red")}
-        ${statCard("Remaining budget", bud.overallBudget > 0 ? fmtMoney(bud.overallRemaining, cur) : "Not set", budgetCardSub, "budget", bud.overallStatus === "over" ? "red" : (bud.overallStatus === "warn" ? "amber" : "blue"))}
-        ${statCard("Monthly savings", fmtMoney(curSum.savings, cur), `Savings rate: <b>${curSum.savingsRate.toFixed(1)}%</b>`, "goal", curSum.savings >= 0 ? "green" : "red")}
-        ${statCard("Budget utilisation", bud.overallBudget > 0 ? `${bud.overallPct.toFixed(1)}%` : "—", bud.overallBudget > 0 ? `<div class="progress" style="margin-top:2px"><i class="${bud.overallStatus === "over" ? "red" : (bud.overallStatus === "warn" ? "amber" : "green")}" style="width:${Math.min(100, bud.overallPct)}%"></i></div>` : `<span class="muted">Add category or overall budget</span>`, "analytics", bud.overallStatus === "over" ? "red" : "")}
-      </div>`;
-
-    // Cash flow chart (6 or 12 months)
+    // 2. Smooth Income Spline Area Card
     const monthsCount = Number(ui.dashMonths) || 6;
     const series = C.monthlySeries(state, m, monthsCount);
-    const cashChart = CH.groupedBarChart(series, [
-      { key: "income", name: "Income", color: "var(--green)" },
-      { key: "expense", name: "Expenses", color: "var(--red)" }
-    ], cur, { height: 225 });
+    const incomeCurveCard = `
+      <section class="card" style="display:flex;flex-direction:column;justify-content:space-between;min-height:224px;">
+        <div class="card-head" style="margin-bottom:4px;">
+          <div>
+            <h2 style="margin-bottom:6px;">Income</h2>
+            <span class="delta-pill ${incDelta.down ? "down" : ""}">${esc(incDelta.txt)}</span>
+          </div>
+          <select id="dashMonthsSel" class="bento-pill-select">
+            <option value="6" ${monthsCount === 6 ? "selected" : ""}>6 Months</option>
+            <option value="12" ${monthsCount === 12 ? "selected" : ""}>12 Months</option>
+          </select>
+        </div>
+        ${CH.splineAreaChart(series, "income", "expense", cur, { height: 152 })}
+      </section>`;
 
-    // Category spending donut
-    const cats = C.categoryTotals(monthTxs, state, "Expense");
-    const catChart = CH.donutChart(cats.items, cats.total, cur, "spent");
+    // 3. Layered Accounts / Cards Deck
+    const accBalances = state.accounts.map(a => ({ ...a, bal: C.accountBalance(state, a.id) }));
+    const backAcc = accBalances[1] || accBalances[0];
+    const frontAcc = accBalances[0];
+    const cardsCard = `
+      <section class="card cards-bento">
+        <div class="card-head" style="margin-bottom:2px;">
+          <div>
+            <h2 style="margin-bottom:6px;">Your Accounts</h2>
+            <span class="badge green">${state.accounts.length} Active</span>
+          </div>
+          <button class="add-circle-dashed" data-act="add-account" title="Add account" aria-label="Add account">${icon("plus", 16)}</button>
+        </div>
+        <div class="cards-stack">
+          ${backAcc ? `
+            <div class="bank-card dark-card" data-goto="accounts" title="Manage accounts">
+              <div class="bank-card-top"><span>${esc(backAcc.type || "Account")}</span><span>)))</span></div>
+              <div class="bank-card-amt">${esc(fmtCompact(backAcc.bal, cur))}</div>
+              <div class="bank-card-foot"><span>${esc(backAcc.name)}</span><span>••••</span></div>
+            </div>` : ""}
+          ${frontAcc ? `
+            <div class="bank-card glass-card" data-goto="accounts" title="Manage accounts">
+              <div class="bank-card-top"><span class="card-chip"></span><span>)))</span></div>
+              <div class="bank-card-amt">${esc(fmtMoney(frontAcc.bal, cur))}</div>
+              <div class="bank-card-foot"><span>${esc(frontAcc.name)}</span><span>${esc(frontAcc.type || "Wallet")}</span></div>
+            </div>` : `<div class="empty" style="padding:18px 8px;"><p>Add your first account</p></div>`}
+        </div>
+      </section>`;
 
-    // Daily spending overview for selected month
-    const daily = C.dailySeriesForRange(state.transactions, start, end).map(d => ({
+    // 4. Middle Row: Income Ring, Expense Ring, Savings Capsule Bars
+    const totalFlow = Math.max(1, curSum.income + curSum.expense);
+    const incPct = curSum.income > 0 ? Math.min(100, (curSum.income / totalFlow) * 100) : 0;
+    const expPct = bud.overallBudget > 0
+      ? Math.min(100, bud.overallPct)
+      : (curSum.expense > 0 ? Math.min(100, (curSum.expense / totalFlow) * 100) : 0);
+
+    const incomeRingCard = `
+      <section class="ring-kpi">
+        <div class="ring-kpi-left">
+          <span class="ring-kpi-ico">${icon("up", 17)}</span>
+          <span class="ring-kpi-label">Income</span>
+          <div class="ring-kpi-val">${esc(fmtMoney(curSum.income, cur))}</div>
+        </div>
+        ${CH.progressRing(incPct, "#18d166", 78, 10)}
+      </section>`;
+
+    const expenseRingCard = `
+      <section class="ring-kpi">
+        <div class="ring-kpi-left">
+          <span class="ring-kpi-ico coral">${icon("down", 17)}</span>
+          <span class="ring-kpi-label">Expense</span>
+          <div class="ring-kpi-val">${esc(fmtMoney(curSum.expense, cur))}</div>
+        </div>
+        ${CH.progressRing(expPct, "#ff7f73", 78, 10)}
+      </section>`;
+
+    const savingsCard = `
+      <section class="card savings-bento">
+        <div class="flex-between" style="align-items:flex-start;">
+          <div>
+            <span class="ring-kpi-label">Savings</span>
+            <div class="ring-kpi-val">${esc(fmtMoney(curSum.savings, cur))}</div>
+          </div>
+          <span class="badge ${curSum.savings >= 0 ? "green" : "red"}">${curSum.savingsRate.toFixed(0)}%</span>
+        </div>
+        ${CH.capsuleRangeChart(series, cur)}
+      </section>`;
+
+    // 5. Bottom Left: Recent Transactions / Monthly Bills Styled Table
+    const recent = state.transactions
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 6);
+
+    const tableRows = recent.length
+      ? recent.map(t => {
+          const isTr = t.type === "Transfer";
+          const cat = state.categories.find(c => c.id === t.categoryId);
+          const title = t.description || (isTr ? "Account transfer" : (cat ? cat.name : t.type));
+          const initial = (title.trim()[0] || "L").toUpperCase();
+          const statusCls = t.type === "Income" ? "paid" : (t.type === "Transfer" ? "pending" : "overdue");
+          const statusLbl = t.type === "Income" ? "Income" : (t.type === "Transfer" ? "Transfer" : "Paid");
+          const bgCol = isTr ? "#d97706" : (cat?.color || "#18d166");
+          return `
+            <tr>
+              <td>
+                <div class="flex" style="gap:11px;">
+                  <span class="tx-icon-badge" style="background:${esc(bgCol)}">${esc(initial)}</span>
+                  <div>
+                    <div class="tx-desc">${esc(title)}</div>
+                    <div class="tx-meta">${esc(cat?.name || t.type)}${t.merchant ? " · " + esc(t.merchant) : ""}</div>
+                  </div>
+                </div>
+              </td>
+              <td class="mono fw-700">${esc(fmtMoney(t.amount, cur))}</td>
+              <td class="muted">${esc(fmtDate(t.date, { day: "numeric", month: "short", year: "numeric" }))}</td>
+              <td><span class="pill-status ${statusCls}">${statusLbl}</span></td>
+              <td class="right">
+                <button class="btn btn-icon btn-sm" title="Edit" data-act="edit-tx" data-id="${esc(t.id)}">${icon("edit", 13)}</button>
+              </td>
+            </tr>`;
+        }).join("")
+      : `<tr><td colspan="5"><div class="empty">${icon("tx", 28)}<p>No transactions yet. Add your first expense or income!</p><button class="btn btn-sm" data-act="add-tx">${icon("plus", 14)} Add transaction</button></div></td></tr>`;
+
+    const billsCard = `
+      <section class="card">
+        <div class="card-head">
+          <h2>Recent Activity</h2>
+          <div class="flex">
+            <button class="btn btn-icon btn-sm" data-goto="transactions" title="Filter & view all">${icon("tx", 14)}</button>
+            <button class="btn btn-text btn-sm" data-goto="transactions">View all →</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Amount</th><th>Date</th><th>Status</th><th></th></tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+      </section>`;
+
+    // 6. Bottom Right: Tall Pill Expenses Bar Card (last 7 days or month slice)
+    const dailyAll = C.dailySeriesForRange(state.transactions, start, end).map(d => ({
       ...d,
       label: String(Number(d.date.slice(8, 10))),
       fullLabel: fmtDate(d.date)
     }));
-    const dailyChart = CH.singleBarChart(daily, "expense", "var(--accent)", cur, { height: 165, onClickDate: true });
+    const last5 = dailyAll.slice(-5);
+    const expensesBarCard = `
+      <section class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div class="card-head">
+          <h2>Expenses</h2>
+          <span class="badge green">${esc(fmtMonth(m, { month: "short" }))}</span>
+        </div>
+        ${CH.pillBarChart(last5, "expense", cur, { height: 196 })}
+        <div class="flex-between text-xs muted" style="margin-top:8px;">
+          <span>Click any bar to inspect day</span>
+          <button class="btn-text btn-sm" style="padding:2px 6px;" data-goto="calendar">Calendar →</button>
+        </div>
+      </section>`;
 
-    // Recent transactions
-    const recent = state.transactions
-      .slice()
-      .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0))
-      .slice(0, 7);
-
-    // Budget progress
+    // Existing planning widgets cleanly preserved below the hero bento fold
     const budgetHtml = bud.items.length
       ? bud.items.slice(0, 5).map(it => `
           <div class="budget-item">
@@ -143,116 +279,88 @@
           </div>`).join("")
       : `<div class="empty"><p>No budgets set yet.</p><button class="btn btn-secondary btn-sm" data-goto="budgets">Create budgets</button></div>`;
 
-    // Upcoming planned expenses
     const today = localDateStr();
     const upcoming = planSum.rows
       .filter(r => r.active && r.nextDue && r.nextDue >= today)
       .sort((a, b) => a.nextDue.localeCompare(b.nextDue))
-      .slice(0, 5);
+      .slice(0, 4);
     const upcomingHtml = upcoming.length
       ? upcoming.map(r => `
           <div class="list-row">
             <div>
               <div class="fw-600">${esc(r.plan.name)}</div>
-              <div class="text-xs muted">Due ${esc(fmtDate(r.nextDue, { day: "numeric", month: "short" }))} · ${esc(r.plan.frequency)} · ${esc(r.plan.costType)}</div>
+              <div class="text-xs muted">Due ${esc(fmtDate(r.nextDue, { day: "numeric", month: "short" }))} · ${esc(r.plan.frequency)}</div>
             </div>
             <div class="flex" style="gap:8px">
               <b class="mono">${esc(fmtMoney(r.plan.amount, cur))}</b>
               <button class="btn btn-secondary btn-sm" data-act="log-plan" data-id="${esc(r.plan.id)}">Log</button>
             </div>
           </div>`).join("")
-      : `<div class="empty"><p>No upcoming planned expenses.</p><button class="btn btn-secondary btn-sm" data-goto="planner">Open Expense Planner</button></div>`;
+      : `<div class="empty"><p>No upcoming planned expenses.</p><button class="btn btn-secondary btn-sm" data-goto="planner">Open Planner</button></div>`;
 
-    // Quantity plans progress
-    const qtyCards = state.qtyPlans.slice(0, 4).map(qp => {
+    const qtyCards = state.qtyPlans.slice(0, 3).map(qp => {
       const ev = C.evaluateQtyPlan(qp, state.qtyLogs, localDateStr(), state.settings.weekStart ?? 1);
-      const qPct = Math.min(100, ev.qtyProgressPct);
       return `
         <div class="budget-item">
           <div class="budget-head">
             <div><b>${esc(qp.name)}</b> <span class="badge neutral" style="margin-left:4px">${esc(qp.frequency)}</span></div>
             <div class="mono text-xs"><b>${esc(fmtQty(ev.trackedQty, qp.unit, qp.customUnit))}</b> / ${esc(fmtQty(ev.effectiveQty, qp.unit, qp.customUnit))}</div>
           </div>
-          <div class="progress"><i class="${ev.isOverQty || ev.isOverBudget ? "red" : "green"}" style="width:${qPct}%"></i></div>
-          <div class="flex-between text-xs muted" style="margin-top:4px">
-            <span>Remaining: <b>${esc(fmtQty(ev.qtyRemaining, qp.unit, qp.customUnit))}</b></span>
-            <span>Money left: <b>${esc(fmtMoney(ev.budgetRemaining, cur, { exact: true }))}</b></span>
-          </div>
+          <div class="progress"><i class="${ev.isOverQty || ev.isOverBudget ? "red" : "green"}" style="width:${Math.min(100, ev.qtyProgressPct)}%"></i></div>
         </div>`;
     }).join("");
 
     return `
-      <div class="flex-between flex-wrap mb-16">
+      <div class="dash-toolbar">
+        <div class="dash-month-pill">
+          <button data-act="dash-month-shift" data-delta="-1" title="Previous month">${icon("chevLeft", 15)}</button>
+          <span>${esc(fmtMonth(m))}</span>
+          <button data-act="dash-month-shift" data-delta="1" title="Next month">${icon("chevRight", 15)}</button>
+        </div>
         <div class="flex">
-          <button class="btn btn-icon" data-act="dash-month-shift" data-delta="-1" title="Previous month">${icon("chevLeft", 16)}</button>
-          <span class="fw-700" style="min-width:130px;text-align:center">${esc(fmtMonth(m))}</span>
-          <button class="btn btn-icon" data-act="dash-month-shift" data-delta="1" title="Next month">${icon("chevRight", 16)}</button>
           ${m !== localMonthStr() ? `<button class="btn btn-ghost btn-sm" data-act="dash-month-today">Today</button>` : ""}
-        </div>
-        <div class="text-sm muted">All figures update automatically from IndexedDB records</div>
-      </div>
-
-      ${kpis}
-
-      <div class="grid two-col mb-16">
-        <div class="card">
-          <div class="card-head">
-            <h2>Income vs Expenses</h2>
-            <select id="dashMonthsSel" style="width:auto">
-              <option value="6" ${monthsCount === 6 ? "selected" : ""}>Last 6 months</option>
-              <option value="12" ${monthsCount === 12 ? "selected" : ""}>Last 12 months</option>
-            </select>
-          </div>
-          ${cashChart}
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <h2>Spending by category</h2>
-            <span class="sub">${esc(fmtMonth(m, { month: "short", year: "numeric" }))}</span>
-          </div>
-          ${catChart}
+          <button class="btn btn-ghost btn-sm" data-act="quick-transfer">Transfer</button>
         </div>
       </div>
 
-      <div class="card mb-16">
-        <div class="card-head">
-          <h2>Daily spending overview</h2>
-          <span class="sub">Click any bar to inspect that day in Calendar</span>
-        </div>
-        ${dailyChart}
+      <div class="bento-top">
+        ${heroCard}
+        ${incomeCurveCard}
+        ${cardsCard}
       </div>
 
-      <div class="grid two-col mb-16">
+      <div class="bento-mid">
+        ${incomeRingCard}
+        ${expenseRingCard}
+        ${savingsCard}
+      </div>
+
+      <div class="bento-bottom">
+        ${billsCard}
+        ${expensesBarCard}
+      </div>
+
+      <div class="grid three-col">
         <div class="card">
           <div class="card-head">
-            <h2>Recent transactions</h2>
-            <button class="btn btn-text btn-sm" data-goto="transactions">View all →</button>
-          </div>
-          ${renderTxTable(recent, state, cur, true)}
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <h2>Budget progress</h2>
+            <h2>Budget Progress</h2>
             <button class="btn btn-text btn-sm" data-goto="budgets">Manage →</button>
           </div>
           ${budgetHtml}
         </div>
-      </div>
-
-      <div class="grid two-col-eq">
         <div class="card">
           <div class="card-head">
-            <h2>Upcoming planned expenses</h2>
+            <h2>Upcoming Bills</h2>
             <button class="btn btn-text btn-sm" data-goto="planner">Planner →</button>
           </div>
           ${upcomingHtml}
         </div>
         <div class="card">
           <div class="card-head">
-            <h2>Quantity plan progress</h2>
-            <button class="btn btn-text btn-sm" data-goto="qty">Quantity Planner →</button>
+            <h2>Quantity Tracker</h2>
+            <button class="btn btn-text btn-sm" data-goto="qty">Open →</button>
           </div>
-          ${qtyCards || `<div class="empty"><p>Track food items like Chicken (3 kg/week) or Eggs (21 pcs/week).</p><button class="btn btn-secondary btn-sm" data-goto="qty">Open Quantity Planner</button></div>`}
+          ${qtyCards || `<div class="empty"><p>Track groceries like Chicken or Eggs.</p><button class="btn btn-secondary btn-sm" data-goto="qty">Quantity Planner</button></div>`}
         </div>
       </div>`;
   }

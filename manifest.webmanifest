@@ -4,8 +4,8 @@
   "description": "Offline-first personal finance, expense planner, quantity & consumption tracker stored locally in IndexedDB.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f4f6fa",
-  "theme_color": "#635bff",
+  "background_color": "#080b0a",
+  "theme_color": "#0b0f0d",
   "icons": [
     {
       "src": "assets/icon.svg",

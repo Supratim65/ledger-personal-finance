@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ledger — Personal Finance & Smart Budget</title>
   <meta name="description" content="Offline-first personal finance, expense planner, quantity tracker, and smart budgeting system stored locally in IndexedDB.">
-  <meta name="theme-color" content="#635bff">
+  <meta name="theme-color" content="#0b0f0d">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <script>
-    // Apply saved or system theme before CSS paints to prevent flash
+    // Default to the obsidian-emerald dark theme; respect saved user preference
     (function () {
       try {
-        var pref = localStorage.getItem("ledgerTheme") || "system";
+        var pref = localStorage.getItem("ledgerTheme") || "dark";
         var eff = (pref === "dark" || pref === "light") ? pref
-          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
         document.documentElement.setAttribute("data-theme", eff);
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
     })();
   </script>
   <link rel="stylesheet" href="css/app.css">
@@ -26,19 +28,24 @@
     <div class="sidebar-backdrop" id="sidebarBackdrop" data-act="close-sidebar"></div>
 
     <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
-      <div class="brand">
+      <div class="brand" data-goto="dashboard" role="button" tabindex="0" title="Ledger Overview">
         <div class="brand-mark">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h16"/><circle cx="18" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>
+          <svg width="26" height="26" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <path d="M9 7h7v17c0 3.2 1.6 4.8 4.8 4.8H30v6H19.5C12.6 34.8 9 31.2 9 24.3V7Z" fill="#ffffff"/>
+            <circle cx="25.5" cy="17" r="7.5" fill="#18d166"/>
+          </svg>
         </div>
-        <div>
+        <div class="brand-text">
           ledger<span>.</span>
           <span class="brand-sub">Personal Finance</span>
         </div>
       </div>
+
       <nav class="nav" id="sideNav"></nav>
-      <div class="sidebar-footer">
+
+      <div class="sidebar-footer" title="Offline-first IndexedDB storage">
         <span class="status-dot" id="statusDot"></span>
-        <div id="statusText"><b>Offline-ready</b><br>Saved in IndexedDB</div>
+        <div class="sidebar-footer-text" id="statusText"><b>Offline-ready</b><br>Saved in IndexedDB</div>
       </div>
     </aside>
 
@@ -49,17 +56,33 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
           </button>
           <div class="topbar-title">
+            <h1 id="pageTitle">Overview</h1>
             <span class="eyebrow" id="pageEyebrow"></span>
-            <h1 id="pageTitle">Financial overview</h1>
           </div>
         </div>
-        <div class="topbar-actions">
-          <button class="btn btn-icon" id="themeToggle" data-act="toggle-theme" title="Toggle light / dark theme" aria-label="Toggle theme"></button>
-          <button class="btn btn-ghost hide-sm" data-act="backup-json" title="Download JSON backup">Backup</button>
-          <button class="btn" data-act="add-tx">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            <span class="hide-sm">Add transaction</span>
-          </button>
+
+        <div class="topbar-right">
+          <div class="topbar-search hide-sm">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="search" id="globalSearchInput" placeholder="Search" aria-label="Search transactions">
+          </div>
+          <div class="topbar-actions">
+            <button class="btn btn-icon round-btn" id="themeToggle" data-act="toggle-theme" title="Toggle light / dark theme" aria-label="Toggle theme"></button>
+            <button class="btn btn-icon round-btn hide-sm" data-act="backup-json" title="Download JSON backup" aria-label="Backup data">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            </button>
+            <span class="topbar-divider hide-sm"></span>
+            <button class="profile-pill hide-sm" data-goto="settings" title="Settings & Local Storage">
+              <span class="profile-avatar">L</span>
+              <span class="profile-meta">
+                <strong>Ledger</strong>
+                <small>@local <em class="pro-tag">Offline</em></small>
+              </span>
+            </button>
+            <button class="btn btn-emerald-sm show-sm-only" data-act="add-tx" aria-label="Add transaction">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
         </div>
       </header>
 

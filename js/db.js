@@ -55,7 +55,7 @@
 
   const DEFAULT_SETTINGS = {
     currency: "INR",
-    theme: "system", // "system" | "light" | "dark"
+    theme: "dark", // "dark" | "light" | "system"
     weekStart: 1,    // 1 = Monday, 0 = Sunday
     overallMonthlyBudget: 0,
     dailySpendLimit: 0,
