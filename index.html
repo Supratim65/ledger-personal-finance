@@ -25,6 +25,33 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div class="launch-splash" id="launchSplash" aria-hidden="true">
+    <div class="splash-inner">
+      <div class="splash-mark">
+        <svg width="42" height="42" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="M9 7h7v17c0 3.2 1.6 4.8 4.8 4.8H30v6H19.5C12.6 34.8 9 31.2 9 24.3V7Z" fill="#ffffff"/>
+          <circle cx="25.5" cy="17" r="7.5" fill="#18d166"/>
+        </svg>
+      </div>
+      <div class="splash-wordmark">ledger<span>.</span></div>
+      <div class="splash-credit">Built by <strong>Supratim Banerjee</strong></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById("launchSplash");
+      if (!splash) return;
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var showMs = reduced ? 400 : 1550;
+      setTimeout(function () {
+        splash.classList.add("is-hiding");
+        setTimeout(function () {
+          if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+        }, 420);
+      }, showMs);
+    })();
+  </script>
+
   <div class="auth-gate" id="authGate" hidden>
     <div class="auth-card">
       <div class="auth-brand">

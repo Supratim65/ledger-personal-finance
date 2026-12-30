@@ -447,6 +447,74 @@ a { color: var(--accent-ink); text-decoration: none; }
 }
 .topbar .menu-btn { display: none; }
 
+/* Elegant Launch Splash Screen */
+.launch-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: #080b0a;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(24, 209, 102, 0.16), transparent 46%),
+    radial-gradient(circle at 50% 100%, rgba(24, 209, 102, 0.08), transparent 40%);
+  opacity: 1;
+  transition: opacity 0.38s ease, transform 0.38s ease;
+}
+.launch-splash.is-hiding {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+.splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  animation: splashRise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.splash-mark {
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  background: #0d1411;
+  border: 1px solid rgba(24, 209, 102, 0.32);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), 0 0 36px rgba(24, 209, 102, 0.16);
+  display: grid;
+  place-items: center;
+}
+.splash-wordmark {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.7px;
+  color: #f4f7f5;
+  line-height: 1;
+  margin-top: 2px;
+}
+.splash-wordmark span {
+  color: #18d166;
+}
+.splash-credit {
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: #88968f;
+  margin-top: 2px;
+  animation: splashFade 0.65s ease 0.18s both;
+}
+.splash-credit strong {
+  color: #d6e2dc;
+  font-weight: 620;
+}
+@keyframes splashRise {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes splashFade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* Full-screen Login / Sign Up Gate */
 .auth-gate {
   position: fixed;

@@ -1,5 +1,5 @@
 /* Ledger Service Worker — Offline-first static asset cache */
-const CACHE = "ledger-v8";
+const CACHE = "ledger-v9";
 const ASSETS = [
   "./",
   "./index.html",
