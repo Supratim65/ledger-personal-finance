@@ -28,7 +28,7 @@
     <div class="sidebar-backdrop" id="sidebarBackdrop" data-act="close-sidebar"></div>
 
     <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
-      <div class="brand" data-goto="dashboard" role="button" tabindex="0" title="Ledger Overview">
+      <div class="brand" data-goto="dashboard" role="button" tabindex="0" data-tooltip="Ledger · Overview" aria-label="Ledger Overview">
         <div class="brand-mark">
           <svg width="26" height="26" viewBox="0 0 40 40" fill="none" aria-hidden="true">
             <path d="M9 7h7v17c0 3.2 1.6 4.8 4.8 4.8H30v6H19.5C12.6 34.8 9 31.2 9 24.3V7Z" fill="#ffffff"/>
@@ -43,7 +43,7 @@
 
       <nav class="nav" id="sideNav"></nav>
 
-      <div class="sidebar-footer" title="Offline-first IndexedDB storage">
+      <div class="sidebar-footer" id="sidebarStatus" data-tooltip="Offline-ready · Saved in IndexedDB" aria-label="Storage status">
         <span class="status-dot" id="statusDot"></span>
         <div class="sidebar-footer-text" id="statusText"><b>Offline-ready</b><br>Saved in IndexedDB</div>
       </div>
@@ -67,16 +67,16 @@
             <input type="search" id="globalSearchInput" placeholder="Search" aria-label="Search transactions">
           </div>
           <div class="topbar-actions">
-            <button class="btn btn-icon round-btn" id="themeToggle" data-act="toggle-theme" title="Toggle light / dark theme" aria-label="Toggle theme"></button>
-            <button class="btn btn-icon round-btn hide-sm" data-act="backup-json" title="Download JSON backup" aria-label="Backup data">
+            <button class="btn btn-icon round-btn" id="themeToggle" data-act="toggle-theme" data-tooltip="Toggle theme" data-tooltip-pos="bottom" aria-label="Toggle theme"></button>
+            <button class="btn btn-icon round-btn hide-sm" data-act="backup-json" data-tooltip="Backup JSON" data-tooltip-pos="bottom" aria-label="Backup data">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
             </button>
             <span class="topbar-divider hide-sm"></span>
-            <button class="profile-pill hide-sm" data-goto="settings" title="Settings & Local Storage">
-              <span class="profile-avatar">L</span>
+            <button class="profile-pill hide-sm" id="profilePill" data-act="open-auth" data-tooltip="Cloud Sync &amp; Account" data-tooltip-pos="bottom">
+              <span class="profile-avatar" id="profileAvatar">L</span>
               <span class="profile-meta">
-                <strong>Ledger</strong>
-                <small>@local <em class="pro-tag">Offline</em></small>
+                <strong id="profileName">Ledger</strong>
+                <small id="profileSub">@local <em class="pro-tag">Offline</em></small>
               </span>
             </button>
             <button class="btn btn-emerald-sm show-sm-only" data-act="add-tx" aria-label="Add transaction">
@@ -105,8 +105,11 @@
   </div>
 
   <div class="toast-container" id="toasts" aria-live="polite"></div>
+  <div class="nav-tooltip" id="navTooltip" role="tooltip" aria-hidden="true"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
   <script src="js/utils.js"></script>
+  <script src="js/supabase-sync.js"></script>
   <script src="js/db.js"></script>
   <script src="js/calcs.js"></script>
   <script src="js/charts.js"></script>

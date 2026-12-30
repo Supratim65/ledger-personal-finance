@@ -121,12 +121,32 @@
     return txPromise(storeName, "readonly", s => s.getAll());
   }
 
-  function put(storeName, record) {
+  function rawPut(storeName, record) {
     return txPromise(storeName, "readwrite", s => s.put(record));
   }
 
-  function del(storeName, key) {
+  function rawDel(storeName, key) {
     return txPromise(storeName, "readwrite", s => s.delete(key));
+  }
+
+  function rawClearAndBulkPut(storeName, records) {
+    return clearAndBulkPut(storeName, records);
+  }
+
+  async function put(storeName, record) {
+    const res = await rawPut(storeName, record);
+    if (root.LedgerSync && typeof root.LedgerSync.onLocalChange === "function") {
+      root.LedgerSync.onLocalChange("put", storeName, record);
+    }
+    return res;
+  }
+
+  async function del(storeName, key) {
+    const res = await rawDel(storeName, key);
+    if (root.LedgerSync && typeof root.LedgerSync.onLocalChange === "function") {
+      root.LedgerSync.onLocalChange("del", storeName, key);
+    }
+    return res;
   }
 
   function clearAndBulkPut(storeName, records) {
@@ -443,21 +463,27 @@
   }
 
   async function restoreBackup(validated) {
+    let next;
     if (validated.format === "legacy-v1") {
       localStorage.setItem("ledgerDB", JSON.stringify(validated.legacy));
       await clearAllData(false);
       await migrateOrSeed({}, { ...DEFAULT_SETTINGS });
-      return loadAllState();
-    }
-    const d = validated.data;
-    for (const s of STORES) {
-      if (s === "settings") {
-        await clearAndBulkPut("settings", Object.entries(d.settings).map(([key, value]) => ({ key, value })));
-      } else {
-        await clearAndBulkPut(s, d[s] || []);
+      next = await loadAllState();
+    } else {
+      const d = validated.data;
+      for (const s of STORES) {
+        if (s === "settings") {
+          await clearAndBulkPut("settings", Object.entries(d.settings).map(([key, value]) => ({ key, value })));
+        } else {
+          await clearAndBulkPut(s, d[s] || []);
+        }
       }
+      next = await loadAllState();
     }
-    return loadAllState();
+    if (root.LedgerSync && typeof root.LedgerSync.onLocalRestore === "function") {
+      root.LedgerSync.onLocalRestore(next).catch(() => {});
+    }
+    return next;
   }
 
   async function clearAllData(reseed = true) {
@@ -469,7 +495,10 @@
       await clearAndBulkPut("categories", DEFAULT_CATEGORIES.map(c => ({ ...c })));
       await clearAndBulkPut("accounts", DEFAULT_ACCOUNTS.map(a => ({ ...a })));
       for (const [key, value] of Object.entries(settings)) {
-        await saveSetting(key, value);
+        await rawPut("settings", { key, value });
+      }
+      if (root.LedgerSync && typeof root.LedgerSync.onLocalReset === "function") {
+        root.LedgerSync.onLocalReset().catch(() => {});
       }
     }
   }
@@ -509,7 +538,7 @@
 
   root.LedgerDB = {
     DB_NAME, DB_VERSION, STORES, DEFAULT_CATEGORIES, DEFAULT_ACCOUNTS, DEFAULT_SETTINGS,
-    openDB, getAll, put, del, saveSetting, loadAllState,
+    openDB, getAll, put, del, rawPut, rawDel, rawClearAndBulkPut, saveSetting, loadAllState,
     parseTags, buildBackupObject, validateBackup, restoreBackup, clearAllData,
     getStorageInfo, requestPersistentStorage, unitLabel
   };

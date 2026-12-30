@@ -93,7 +93,10 @@
     if (meta) meta.setAttribute("content", eff === "dark" ? "#0b0f0d" : "#eef4f0");
     try { localStorage.setItem("ledgerTheme", pref); } catch {}
     const btn = document.getElementById("themeToggle");
-    if (btn) btn.innerHTML = U.icon(eff === "dark" ? "sun" : "moon", 17);
+    if (btn) {
+      btn.innerHTML = U.icon(eff === "dark" ? "sun" : "moon", 17);
+      btn.setAttribute("data-tooltip", eff === "dark" ? "Switch to light theme" : "Switch to dark theme");
+    }
   }
 
   async function toggleThemeQuick() {
@@ -112,7 +115,7 @@
     navEl.innerHTML = groups.map(g => `
       <div class="nav-group">${U.esc(g)}</div>
       ${PAGES.filter(p => p.group === g).map(p => `
-        <button class="nav-item ${ui.page === p.id ? "active" : ""}" data-goto="${p.id}" title="${U.esc(p.label)}">
+        <button class="nav-item ${ui.page === p.id ? "active" : ""}" data-goto="${p.id}" data-tooltip="${U.esc(p.label)}" aria-label="${U.esc(p.label)}">
           ${U.icon(p.icon, 19)}<span class="nav-label">${U.esc(p.label)}</span>
           <span class="nav-badge" id="nav-badge-${p.id}" style="display:none"></span>
         </button>`).join("")}
@@ -149,11 +152,88 @@
   function updateOnlineBadge() {
     const dot = document.getElementById("statusDot");
     const txt = document.getElementById("statusText");
+    const box = document.getElementById("sidebarStatus");
     const online = navigator.onLine !== false;
     if (dot) dot.classList.toggle("offline", !online);
     if (txt) txt.innerHTML = online
       ? `<b>Offline-ready</b><br>Saved in IndexedDB`
       : `<b>Offline mode</b><br>Still saving locally`;
+    if (box) box.setAttribute("data-tooltip", online
+      ? "Offline-ready · Saved in IndexedDB"
+      : "Offline mode · Still saving locally");
+  }
+
+  function setupTooltips() {
+    const tip = document.getElementById("navTooltip");
+    if (!tip) return;
+    let activeEl = null;
+
+    const hideTip = () => {
+      activeEl = null;
+      tip.classList.remove("show");
+      tip.setAttribute("aria-hidden", "true");
+    };
+
+    const showTip = (el) => {
+      if (!el) return hideTip();
+      // In the mobile slide-out drawer, full labels are already visible
+      if (window.innerWidth <= 860 && el.closest(".sidebar")) return hideTip();
+      const label = el.getAttribute("data-tooltip");
+      if (!label) return hideTip();
+
+      activeEl = el;
+      const badge = el.querySelector(".nav-badge");
+      const badgeText = badge && badge.style.display !== "none" ? badge.textContent.trim() : "";
+      tip.innerHTML = badgeText
+        ? `<span>${U.esc(label)}</span><span class="tip-badge">${U.esc(badgeText)} over</span>`
+        : `<span>${U.esc(label)}</span>`;
+
+      const pos = el.getAttribute("data-tooltip-pos") || "right";
+      tip.classList.toggle("pos-bottom", pos === "bottom");
+
+      const rect = el.getBoundingClientRect();
+      if (pos === "bottom") {
+        const centerX = rect.left + rect.width / 2;
+        tip.style.top = `${Math.round(rect.bottom + 10)}px`;
+        tip.style.left = `${Math.round(centerX)}px`;
+        tip.style.setProperty("--arrow-left", "50%");
+        // Clamp horizontally if near the right/left viewport edge
+        const halfW = (tip.offsetWidth || 100) / 2;
+        const pad = 10;
+        const clampedX = Math.max(pad + halfW, Math.min(window.innerWidth - pad - halfW, centerX));
+        if (clampedX !== centerX) {
+          tip.style.left = `${Math.round(clampedX)}px`;
+          tip.style.setProperty("--arrow-left", `${Math.round(halfW + (centerX - clampedX))}px`);
+        }
+      } else {
+        tip.style.left = `${Math.round(rect.right + 12)}px`;
+        tip.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
+      }
+
+      tip.setAttribute("aria-hidden", "false");
+      tip.classList.add("show");
+    };
+
+    document.addEventListener("pointerover", (e) => {
+      if (e.pointerType === "touch") return;
+      const el = e.target.closest("[data-tooltip]");
+      if (el && el !== activeEl) showTip(el);
+    });
+    document.addEventListener("pointerout", (e) => {
+      if (!activeEl) return;
+      const to = e.relatedTarget;
+      if (to && activeEl.contains(to)) return;
+      const nextEl = to && to.closest ? to.closest("[data-tooltip]") : null;
+      if (!nextEl) hideTip();
+    });
+    document.addEventListener("focusin", (e) => {
+      const el = e.target.closest("[data-tooltip]");
+      if (el && el.matches(":focus-visible")) showTip(el);
+    });
+    document.addEventListener("focusout", hideTip);
+    document.addEventListener("click", hideTip);
+    window.addEventListener("scroll", hideTip, true);
+    window.addEventListener("resize", hideTip);
   }
 
   function navigate(page) {
@@ -1354,7 +1434,38 @@
         return render();
       }
 
-      // Reports & Backups
+      // Reports & Backups & Cloud Sync
+      case "open-auth": return openAuthModal();
+      case "cloud-sync-now": {
+        if (!window.LedgerSync) return;
+        const res = await window.LedgerSync.syncNow({ reason: "manual" });
+        if (res.ok) {
+          state = await DB.loadAllState();
+          applyTheme(state.settings.theme || "dark");
+          toast(`Synced (${res.pushed} sent, ${res.pulled} received)`, "ok");
+          return render();
+        }
+        return toast(res.error || "Sync unavailable", "err");
+      }
+      case "cloud-push-all": {
+        if (!window.LedgerSync) return;
+        if (!confirm("Upload all current local records to Supabase? Existing matching records in the cloud will be updated.")) return;
+        try {
+          const n = await window.LedgerSync.pushAllLocal(state);
+          toast(`Uploaded ${n} records to Supabase`, "ok");
+          return render();
+        } catch (err) {
+          return toast(err.message || "Upload failed", "err");
+        }
+      }
+      case "cloud-sign-out": {
+        if (!window.LedgerSync) return;
+        if (!confirm("Sign out of cloud sync? Your local IndexedDB data will stay safely on this device.")) return;
+        await window.LedgerSync.signOut();
+        closeModal();
+        toast("Signed out of cloud sync");
+        return render();
+      }
       case "export-report-csv": return exportReportCsv();
       case "backup-json": return exportBackupJson();
       case "backup-file-picker": return saveBackupFilePicker();
@@ -1406,6 +1517,123 @@
     });
   }
 
+  function updateProfilePill(st) {
+    const pill = document.getElementById("profilePill");
+    const avatar = document.getElementById("profileAvatar");
+    const nameEl = document.getElementById("profileName");
+    const subEl = document.getElementById("profileSub");
+    if (!pill || !avatar || !nameEl || !subEl) return;
+    if (st && st.signedIn) {
+      const handle = (st.userEmail || "user").split("@")[0];
+      avatar.textContent = handle.charAt(0).toUpperCase() || "U";
+      nameEl.textContent = handle.length > 14 ? handle.slice(0, 14) + "…" : handle;
+      const tag = st.syncing ? "Syncing" : (st.lastError ? "Error" : (st.online ? "Synced" : "Offline"));
+      subEl.innerHTML = `${U.esc(st.pendingCount > 0 ? st.pendingCount + " queued" : "Supabase")} <em class="pro-tag">${U.esc(tag)}</em>`;
+      pill.setAttribute("data-tooltip", `${st.userEmail} · ${tag}`);
+    } else {
+      avatar.textContent = "L";
+      nameEl.textContent = "Ledger";
+      subEl.innerHTML = `@local <em class="pro-tag">Offline</em>`;
+      pill.setAttribute("data-tooltip", "Sign in to sync with Supabase");
+    }
+  }
+
+  function openAuthModal() {
+    const sync = window.LedgerSync;
+    const st = sync ? sync.getStatus() : null;
+    if (st && st.signedIn) {
+      const lastText = st.lastSyncAt ? new Date(st.lastSyncAt).toLocaleString() : "Never";
+      openModal("Cloud Account (Supabase)", `
+        <div class="callout info mb-12">
+          Signed in as <b>${U.esc(st.userEmail)}</b><br>
+          Last synced: ${U.esc(lastText)}${st.pendingCount > 0 ? ` · ${st.pendingCount} pending change(s)` : ""}
+          ${st.lastError ? `<br><span style="color:var(--red)">Last error: ${U.esc(st.lastError)}</span>` : ""}
+        </div>
+        <div class="flex flex-wrap" style="justify-content:space-between;gap:8px;margin-top:16px">
+          <div class="flex" style="gap:8px">
+            <button type="button" class="btn btn-sm" data-act="cloud-sync-now"${st.syncing ? " disabled" : ""}>${st.syncing ? "Syncing…" : "Sync now"}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-act="cloud-push-all"${st.syncing ? " disabled" : ""}>Push local</button>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" data-act="cloud-sign-out">Sign out</button>
+        </div>
+      `);
+      return;
+    }
+
+    let mode = "signin";
+    const renderAuthForm = () => {
+      const isUp = mode === "signup";
+      openModal(isUp ? "Create Supabase Account" : "Sign In to Cloud Sync", `
+        <form id="authForm">
+          <div class="callout info mb-12">
+            ${isUp
+              ? "Create an account to back up and sync all 11 Ledger stores across devices. Your data stays private with Postgres Row Level Security."
+              : "Sign in to sync your local IndexedDB data with your private Supabase cloud storage."}
+          </div>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="authEmail">Email</label>
+              <input id="authEmail" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+            </div>
+            <div class="field full">
+              <label for="authPass">Password</label>
+              <input id="authPass" name="password" type="password" required minlength="6" autocomplete="${isUp ? "new-password" : "current-password"}" placeholder="At least 6 characters">
+            </div>
+          </div>
+          <div class="form-error" style="display:none;color:var(--red);font-size:12.5px;margin-top:8px"></div>
+          <div class="flex flex-wrap" style="justify-content:space-between;align-items:center;margin-top:16px;gap:8px">
+            <button type="button" class="btn btn-ghost btn-sm" id="authSwitchBtn">${isUp ? "Already have an account? Sign in" : "Need an account? Sign up"}</button>
+            <button type="submit" class="btn" id="authSubmitBtn">${isUp ? "Create account" : "Sign in"}</button>
+          </div>
+        </form>
+      `);
+      document.getElementById("authSwitchBtn").onclick = () => {
+        mode = isUp ? "signin" : "signup";
+        renderAuthForm();
+      };
+      document.getElementById("authForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const errBox = e.target.querySelector(".form-error");
+        const submitBtn = document.getElementById("authSubmitBtn");
+        errBox.style.display = "none";
+        const fd = new FormData(e.target);
+        const email = String(fd.get("email") || "").trim();
+        const password = String(fd.get("password") || "");
+        submitBtn.disabled = true;
+        submitBtn.textContent = isUp ? "Creating…" : "Signing in…";
+        try {
+          if (isUp) {
+            const res = await window.LedgerSync.signUp(email, password);
+            if (res.needsConfirm) {
+              closeModal();
+              toast("Account created! Check your email to confirm, then sign in.", "ok");
+              return;
+            }
+            state = await DB.loadAllState();
+            applyTheme(state.settings.theme || "dark");
+            closeModal();
+            toast("Account created & local data synced!", "ok");
+            render();
+          } else {
+            await window.LedgerSync.signIn(email, password);
+            state = await DB.loadAllState();
+            applyTheme(state.settings.theme || "dark");
+            closeModal();
+            toast("Signed in & synced with Supabase!", "ok");
+            render();
+          }
+        } catch (err) {
+          errBox.textContent = err?.message || "Authentication failed.";
+          errBox.style.display = "block";
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = isUp ? "Create account" : "Sign in";
+        }
+      };
+    };
+    renderAuthForm();
+  }
+
   // ---------- Bootstrap ----------
   async function init() {
     try {
@@ -1419,11 +1647,29 @@
     const hash = location.hash.replace(/^#/, "");
     if (hash && PAGES.some(p => p.id === hash)) ui.page = hash;
 
+    setupTooltips();
     updateOnlineBadge();
     await render();
 
-    // Register Service Worker for offline PWA support (only on http/https origins)
-    if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) {
+    if (window.LedgerSync) {
+      window.LedgerSync.init({
+        getState: () => state,
+        onStatus: async (st, info) => {
+          updateProfilePill(st);
+          if (info && info.dataChanged) {
+            state = await DB.loadAllState();
+            applyTheme(state.settings.theme || "dark");
+            render();
+          } else if (ui.page === "settings") {
+            render();
+          }
+        }
+      });
+    }
+
+    // Register Service Worker for offline PWA support (only on web http/https, not inside Capacitor APK)
+    const isNativeCap = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+    if (!isNativeCap && "serviceWorker" in navigator && /^https?:/.test(location.protocol)) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 

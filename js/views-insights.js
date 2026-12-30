@@ -264,6 +264,20 @@
       ? '<span class="badge ok">Persistent granted</span>'
       : (storageInfo?.persisted === false ? '<span class="badge warn">Standard browser storage</span>' : "");
 
+    const syncSt = root.LedgerSync ? root.LedgerSync.getStatus() : null;
+    const syncBadge = !syncSt || !syncSt.signedIn
+      ? '<span class="badge warn">Local only</span>'
+      : (syncSt.syncing
+        ? '<span class="badge blue">Syncing…</span>'
+        : (syncSt.lastError
+          ? '<span class="badge red">Sync error</span>'
+          : (syncSt.online
+            ? '<span class="badge ok">Cloud synced</span>'
+            : '<span class="badge warn">Offline · queued</span>')));
+    const lastSyncText = syncSt?.lastSyncAt
+      ? new Date(syncSt.lastSyncAt).toLocaleString()
+      : "Never";
+
     const expCats = state.categories.filter(c => c.type === "Expense");
     const incCats = state.categories.filter(c => c.type === "Income");
 
@@ -277,6 +291,36 @@
       </div>`;
 
     return `
+      <div class="card mb-16">
+        <div class="card-head">
+          <h2>Cloud Sync (Supabase)</h2>
+          ${syncBadge}
+        </div>
+        ${syncSt && syncSt.signedIn ? `
+          <div class="settings-row">
+            <div class="info">
+              <b>${esc(syncSt.userEmail)}</b>
+              <span>Last synced: ${esc(lastSyncText)}${syncSt.pendingCount > 0 ? ` · ${syncSt.pendingCount} pending change(s)` : ""}${syncSt.lastError ? ` · Error: ${esc(syncSt.lastError)}` : ""}</span>
+            </div>
+            <div class="ctrl flex-wrap">
+              <button class="btn btn-sm" data-act="cloud-sync-now"${syncSt.syncing ? " disabled" : ""}>${syncSt.syncing ? "Syncing…" : "Sync now"}</button>
+              <button class="btn btn-ghost btn-sm" data-act="cloud-push-all"${syncSt.syncing ? " disabled" : ""}>Push local</button>
+              <button class="btn btn-danger btn-sm" data-act="cloud-sign-out">Sign out</button>
+            </div>
+          </div>
+        ` : `
+          <div class="settings-row">
+            <div class="info">
+              <b>Sync across devices with Supabase</b>
+              <span>${syncSt && !syncSt.sdkReady ? "Supabase SDK unavailable offline. Reconnect to sign in." : "Keep IndexedDB as your fast offline cache and back up all 11 stores securely with Row Level Security."}</span>
+            </div>
+            <div class="ctrl">
+              <button class="btn btn-sm" data-act="open-auth">Sign in / Sign up</button>
+            </div>
+          </div>
+        `}
+      </div>
+
       <div class="grid two-col-eq mb-16">
         <div class="card">
           <div class="card-head"><h2>Preferences</h2></div>

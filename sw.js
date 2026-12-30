@@ -1,5 +1,5 @@
 /* Ledger Service Worker — Offline-first static asset cache */
-const CACHE = "ledger-v3";
+const CACHE = "ledger-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const ASSETS = [
   "./assets/icon.svg",
   "./css/app.css",
   "./js/utils.js",
+  "./js/supabase-sync.js",
   "./js/db.js",
   "./js/calcs.js",
   "./js/charts.js",

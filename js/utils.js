@@ -224,8 +224,43 @@
     return `${num} ${unitLabel(unit, customLabel)}`;
   }
 
-  // ---------- Downloads & CSV ----------
+  // ---------- Downloads & CSV (supports Browser + Capacitor Android APK) ----------
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || "");
+        const idx = res.indexOf(",");
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
   function downloadBlob(blob, filename) {
+    const cap = root.Capacitor;
+    const isNative = !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+    if (isNative && cap.Plugins && cap.Plugins.Filesystem && cap.Plugins.Share) {
+      blobToBase64(blob)
+        .then(data => cap.Plugins.Filesystem.writeFile({
+          path: filename,
+          data,
+          directory: "CACHE",
+          recursive: true
+        }))
+        .then(res => cap.Plugins.Share.share({
+          title: filename,
+          url: res.uri,
+          dialogTitle: "Save or share " + filename
+        }))
+        .catch(() => fallbackAnchorDownload(blob, filename));
+      return;
+    }
+    fallbackAnchorDownload(blob, filename);
+  }
+
+  function fallbackAnchorDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
